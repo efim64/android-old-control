@@ -55,20 +55,28 @@ def pick_device(root):
     tk.Button(bf, text="▶ Connect", bg="#2ea44f", fg="white", command=conn).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
     refresh(); win.after(1500, poll); root.wait_window(win)
     return ok[0]
-
 def decode_raw(data):
     if len(data) < 20: raise ValueError("short")
     w, h, fmt = struct.unpack("<III", data[:12])
     if not (0 < w <= 4000 and 0 < h <= 4000): raise ValueError("hdr")
-    if len(data) >= 16 + w * h * 4: return Image.frombytes("RGBA", (w, h), data[16:16 + w * h * 4])
+    if len(data) >= 12 + w * h * 4:
+        return Image.frombytes("RGBA", (w, h), data[-w * h * 4:])
     p = data[12:]
     return Image.frombytes("RGB", (w, h), p, "raw", "BGR;16") if (fmt == 4 or len(p) == w * h * 2) else Image.frombytes("RGBA", (w, h), p[:w * h * 4])
+
 def grab():
     global capture_mode
     base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
+    if capture_mode in (None, "raw_exec"):
+        try:
+            r = run_cmd([*base, "exec-out", "screencap"], capture_output=True, timeout=4)
+            if r.returncode == 0 and len(r.stdout) > 20:
+                im = decode_raw(r.stdout); capture_mode = "raw_exec"; return im
+        except Exception: pass
+        if capture_mode == "raw_exec": capture_mode = None
     if capture_mode in (None, "png"):
         try:
-            r = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=8)
+            r = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=6)
             i = r.stdout.find(b"\x89PNG")
             if r.returncode == 0 and i != -1:
                 im = Image.open(BytesIO(r.stdout[i:])); im.load(); capture_mode = "png"; return im
@@ -117,10 +125,9 @@ def try_h264_stream(ow, oh):
                 if p:
                     try: p.terminate()
                     except Exception: pass
-
 def loop(ow, oh):
     global latest_img
-    try_h264_stream(ow, oh)
+    pass
     while True:
         try:
             im = grab()
