@@ -13,7 +13,7 @@ scale = 0.65
 rotation = 0
 latest_img = None
 lock = threading.Lock()
-use_file_fallback = False
+capture_mode = None  # "png_exec", "raw_shell", or "raw_file"
 selected_serial = None
 
 STARTUPINFO = None
@@ -135,32 +135,39 @@ def decode_raw(data):
     return Image.frombytes("RGBA", (w, h), payload[:w * h * 4])
 
 def grab_frame():
-    global use_file_fallback
+    global capture_mode
     base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
-    if not use_file_fallback:
-        # 1. Universal PNG stream via exec-out (Android 5.0 - 16+)
+
+    if capture_mode in (None, "png_exec"):
         try:
-            res = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True)
-            if res.returncode == 0 and res.stdout.startswith(b"\x89PNG"):
-                img = Image.open(BytesIO(res.stdout))
+            res = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=3)
+            idx = res.stdout.find(b"\x89PNG")
+            if res.returncode == 0 and idx != -1:
+                img = Image.open(BytesIO(res.stdout[idx:]))
                 img.load()
+                capture_mode = "png_exec"
                 return img
         except Exception:
             pass
-        # 2. Legacy raw stream with CRLF fix (Android 4.x)
-        try:
-            res = run_cmd([*base, "shell", "screencap"], capture_output=True)
-            raw = res.stdout.replace(b"\r\n", b"\n")
-            return decode_raw(raw)
-        except Exception:
-            use_file_fallback = True
+        if capture_mode == "png_exec":
+            raise RuntimeError("png_exec failed")
 
-    tmp_path = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'dev'}.png")
-    adb("shell", "screencap", "-p", "/data/local/tmp/s.png")
-    adb("pull", "/data/local/tmp/s.png", tmp_path)
-    img = Image.open(tmp_path)
-    img.load()
-    return img
+    if capture_mode in (None, "raw_shell"):
+        try:
+            res = run_cmd([*base, "shell", "screencap"], capture_output=True, timeout=3)
+            raw = res.stdout.replace(b"\r\n", b"\n")
+            img = decode_raw(raw)
+            capture_mode = "raw_shell"
+            return img
+        except Exception:
+            pass
+
+    capture_mode = "raw_file"
+    tmp_path = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'dev'}.raw")
+    adb("shell", "screencap", "/sdcard/s.raw")
+    adb("pull", "/sdcard/s.raw", tmp_path)
+    with open(tmp_path, "rb") as f:
+        return decode_raw(f.read())
 
 def capture_loop():
     global latest_img
