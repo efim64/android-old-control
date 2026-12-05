@@ -1,327 +1,192 @@
-import os
-import time
-import struct
-import tempfile
-import threading
-import subprocess
-import tkinter as tk
+import os, time, struct, shutil, tempfile, threading, subprocess, tkinter as tk
 from io import BytesIO
 from tkinter import messagebox
 from PIL import Image, ImageTk
 
-scale = 0.65
-rotation = 0
-latest_img = None
+scale, rotation, latest_img, capture_mode, selected_serial = 0.65, 0, None, None, None
 lock = threading.Lock()
-capture_mode = None
-selected_serial = None
+SI = subprocess.STARTUPINFO() if os.name == "nt" else None
+if SI: SI.dwFlags |= subprocess.STARTF_USESHOWWINDOW
 
-STARTUPINFO = None
-if os.name == "nt":
-    STARTUPINFO = subprocess.STARTUPINFO()
-    STARTUPINFO.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+def run_cmd(cmd, **kw): return subprocess.run(cmd, startupinfo=SI, **kw)
+def popen_cmd(cmd, **kw): return subprocess.Popen(cmd, startupinfo=SI, **kw)
+def adb(*a): run_cmd(["adb", *(["-s", selected_serial] if selected_serial else []), *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def run_cmd(cmd, **kwargs):
-    return subprocess.run(cmd, startupinfo=STARTUPINFO, **kwargs)
-
-def adb(*args):
-    base = ["adb"]
-    if selected_serial:
-        base += ["-s", selected_serial]
-    run_cmd([*base, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-def get_connected_devices():
+def get_devices():
     try:
-        res = run_cmd(["adb", "devices"], capture_output=True, text=True, timeout=3)
-        devices = []
-        for line in res.stdout.splitlines()[1:]:
-            parts = line.strip().split()
-            if len(parts) >= 2 and parts[1] == "device":
-                serial = parts[0]
-                m = run_cmd(["adb", "-s", serial, "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=2)
-                model = m.stdout.strip() or "Android Device"
-                devices.append((serial, model))
-        return devices
-    except Exception:
-        return []
+        out = run_cmd(["adb", "devices"], capture_output=True, text=True, timeout=3).stdout
+        res = []
+        for l in out.splitlines()[1:]:
+            p = l.split()
+            if len(p) >= 2 and p[1] == "device":
+                m = run_cmd(["adb", "-s", p[0], "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=2).stdout.strip()
+                res.append((p[0], m or "Android"))
+        return res
+    except Exception: return []
 
-def select_device_dialog(root):
+def pick_device(root):
     global selected_serial
-    devices = get_connected_devices()
-    if len(devices) == 1:
-        selected_serial = devices[0][0]
-        return True
-
-    win = tk.Toplevel(root)
-    win.title("Select Device")
-    win.geometry("360x260")
-    win.resizable(False, False)
-
-    lbl = tk.Label(win, text="Connect a device with USB Debugging enabled:", font=("Arial", 10, "bold"))
-    lbl.pack(pady=(12, 6), padx=10)
-
-    listbox = tk.Listbox(win, font=("Arial", 10), height=6)
-    listbox.pack(fill=tk.BOTH, expand=True, padx=14, pady=4)
-
-    current_devices = []
-    chosen = [False]
-
-    def refresh_list():
-        nonlocal current_devices
-        devs = get_connected_devices()
-        if devs != current_devices:
-            current_devices = devs
-            listbox.delete(0, tk.END)
-            if not devs:
-                lbl.config(text="No devices found. Waiting for USB connection...")
-                listbox.insert(tk.END, "  (Connect your Android device via USB)")
+    devs = get_devices()
+    if len(devs) == 1: selected_serial = devs[0][0]; return True
+    win = tk.Toplevel(root); win.title("Select Device"); win.geometry("350x240"); win.resizable(False, False)
+    lbl = tk.Label(win, text="Waiting for USB device...", font=("Arial", 10, "bold")); lbl.pack(pady=8)
+    lb = tk.Listbox(win, font=("Arial", 10), height=6); lb.pack(fill=tk.BOTH, expand=True, padx=12)
+    cur, ok = list(), list((False,))
+    def refresh():
+        nonlocal cur
+        d = get_devices()
+        if d != cur:
+            cur = d; lb.delete(0, tk.END)
+            if not d: lbl.config(text="No devices. Connect USB..."); lb.insert(tk.END, " (Waiting for USB Debugging)")
             else:
-                lbl.config(text=f"Found {len(devs)} device(s). Select one to connect:")
-                for serial, model in devs:
-                    listbox.insert(tk.END, f"  {model}  [{serial}]")
-                listbox.selection_set(0)
-
-    def on_connect(event=None):
-        if not current_devices:
-            return
-        sel = listbox.curselection()
-        idx = sel[0] if sel else 0
-        if idx < len(current_devices):
-            global selected_serial
-            selected_serial = current_devices[idx][0]
-            chosen[0] = True
-            win.destroy()
-
-    def auto_poll():
-        if not win.winfo_exists():
-            return
-        refresh_list()
-        win.after(1500, auto_poll)
-
-    listbox.bind("<Double-Button-1>", on_connect)
-
-    btn_frame = tk.Frame(win)
-    btn_frame.pack(fill=tk.X, padx=14, pady=10)
-    tk.Button(btn_frame, text="↻ Refresh", command=refresh_list).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 5))
-    tk.Button(btn_frame, text="▶ Connect", bg="#2ea44f", fg="white", command=on_connect).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(5, 0))
-
-    refresh_list()
-    win.after(1500, auto_poll)
-    win.protocol("WM_DELETE_WINDOW", win.destroy)
-    root.wait_window(win)
-    return chosen[0]
-
-def get_device_name():
-    try:
-        res = run_cmd(["adb", "-s", selected_serial, "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=2)
-        name = res.stdout.strip()
-        if name:
-            return f"{name} ({selected_serial})"
-    except Exception:
-        pass
-    return selected_serial or "Android Device"
+                lbl.config(text=f"Found {len(d)} device(s):")
+                for s, m in d: lb.insert(tk.END, f" {m} [{s}]")
+                lb.selection_set(0)
+    def conn(e=None):
+        if cur:
+            sel = lb.curselection(); idx = sel[0] if sel else 0
+            if idx < len(cur):
+                global selected_serial; selected_serial = cur[idx][0]; ok[0] = True; win.destroy()
+    def poll():
+        if win.winfo_exists(): refresh(); win.after(1500, poll)
+    lb.bind("<Double-Button-1>", conn)
+    bf = tk.Frame(win); bf.pack(fill=tk.X, padx=12, pady=8)
+    tk.Button(bf, text="↻ Refresh", command=refresh).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+    tk.Button(bf, text="▶ Connect", bg="#2ea44f", fg="white", command=conn).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+    refresh(); win.after(1500, poll); root.wait_window(win)
+    return ok[0]
 
 def decode_raw(data):
-    if len(data) < 20:
-        raise ValueError("short data")
+    if len(data) < 20: raise ValueError("short")
     w, h, fmt = struct.unpack("<III", data[:12])
-    if w <= 0 or h <= 0 or w > 4000 or h > 4000:
-        raise ValueError("bad header")
-    if len(data) >= 16 + w * h * 4:
-        payload = data[16:]
-        return Image.frombytes("RGBA", (w, h), payload[:w * h * 4])
-    payload = data[12:]
-    if fmt == 4 or len(payload) == w * h * 2:
-        return Image.frombytes("RGB", (w, h), payload, "raw", "BGR;16")
-    return Image.frombytes("RGBA", (w, h), payload[:w * h * 4])
-def grab_frame():
+    if not (0 < w <= 4000 and 0 < h <= 4000): raise ValueError("hdr")
+    if len(data) >= 16 + w * h * 4: return Image.frombytes("RGBA", (w, h), data[16:16 + w * h * 4])
+    p = data[12:]
+    return Image.frombytes("RGB", (w, h), p, "raw", "BGR;16") if (fmt == 4 or len(p) == w * h * 2) else Image.frombytes("RGBA", (w, h), p[:w * h * 4])
+def grab():
     global capture_mode
     base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
-
-    if capture_mode in (None, "png_exec"):
+    if capture_mode in (None, "png"):
         try:
-            res = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=8)
-            idx = res.stdout.find(b"\x89PNG")
-            if res.returncode == 0 and idx != -1:
-                img = Image.open(BytesIO(res.stdout[idx:]))
-                img.load()
-                capture_mode = "png_exec"
-                return img
-        except Exception:
-            pass
-        if capture_mode == "png_exec":
-            capture_mode = None
-
-    if capture_mode in (None, "raw_shell"):
+            r = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=8)
+            i = r.stdout.find(b"\x89PNG")
+            if r.returncode == 0 and i != -1:
+                im = Image.open(BytesIO(r.stdout[i:])); im.load(); capture_mode = "png"; return im
+        except Exception: pass
+        if capture_mode == "png": capture_mode = None
+    if capture_mode in (None, "raw"):
         try:
-            res = run_cmd([*base, "shell", "screencap"], capture_output=True, timeout=5)
-            raw = res.stdout.replace(b"\r\n", b"\n")
-            img = decode_raw(raw)
-            capture_mode = "raw_shell"
-            return img
-        except Exception:
-            pass
-        if capture_mode == "raw_shell":
-            capture_mode = None
+            r = run_cmd([*base, "shell", "screencap"], capture_output=True, timeout=5)
+            im = decode_raw(r.stdout.replace(b"\r\n", b"\n")); capture_mode = "raw"; return im
+        except Exception: pass
+        if capture_mode == "raw": capture_mode = None
+    capture_mode = "file"
+    tp = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'd'}.raw")
+    adb("shell", "screencap", "/sdcard/s.raw"); adb("pull", "/sdcard/s.raw", tp)
+    with open(tp, "rb") as f: im = decode_raw(f.read()); im.load(); return im
 
-    capture_mode = "raw_file"
-    tmp_path = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'dev'}.raw")
-    adb("shell", "screencap", "/sdcard/s.raw")
-    adb("pull", "/sdcard/s.raw", tmp_path)
-    with open(tmp_path, "rb") as f:
-        img = decode_raw(f.read())
-        img.load()
-        return img
-
-def capture_loop():
+def try_h264_stream(ow, oh):
+    if not shutil.which("ffmpeg"): return False
+    base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
+    try:
+        sdk = int(run_cmd([*base, "shell", "getprop", "ro.build.version.sdk"], capture_output=True, text=True, timeout=2).stdout.strip() or "0")
+    except Exception: sdk = 0
+    if sdk < 21: return False
+    sw, sh = (ow // 2) * 2, (oh // 2) * 2
+    if sh > 1280:
+        sw = int((ow * (1280 / oh)) // 2) * 2
+        sh = 1280
+    adb_p = popen_cmd([*base, "exec-out", "screenrecord", "--bit-rate=2000000", "--size", f"{sw}x{sh}", "--output-format=h264", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    ff_p = popen_cmd(["ffmpeg", "-fflags", "nobuffer", "-flags", "low_delay", "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{sw}x{sh}", "pipe:1"], stdin=adb_p.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    frame_sz = sw * sh * 3
+    first_raw = ff_p.stdout.read(frame_sz)
+    if len(first_raw) != frame_sz:
+        adb_p.terminate(); ff_p.terminate(); return False
     global latest_img
+    with lock: latest_img = Image.frombytes("RGB", (sw, sh), first_raw)
+    while True:
+        buf = ff_p.stdout.read(frame_sz)
+        if len(buf) != frame_sz: break
+        im = Image.frombytes("RGB", (sw, sh), buf)
+        with lock: latest_img = im
+    adb_p.terminate(); ff_p.terminate()
+    return True
+
+def loop(ow, oh):
+    global latest_img
+    try_h264_stream(ow, oh)
     while True:
         try:
-            img = grab_frame()
-            with lock:
-                latest_img = img
-        except Exception as e:
-            print("Frame error:", e)
-            time.sleep(0.3)
+            im = grab()
+            with lock: latest_img = im
+        except Exception: time.sleep(0.3)
 
-def run_async(*args):
-    threading.Thread(target=adb, args=args, daemon=True).start()
+def async_adb(*a): threading.Thread(target=adb, args=a, daemon=True).start()
 
-root = tk.Tk()
-root.withdraw()
-
-if not select_device_dialog(root):
-    root.destroy()
-    raise SystemExit(0)
-
+root = tk.Tk(); root.withdraw()
+if not pick_device(root): root.destroy(); raise SystemExit(0)
 adb("shell", "svc", "power", "stayon", "usb")
-root.title(get_device_name())
-
-def confirm_reboot():
-    if messagebox.askyesno("Reboot", "Reboot the device?", parent=root):
-        run_async("reboot")
+title = run_cmd(["adb", "-s", selected_serial, "shell", "getprop", "ro.product.model"], capture_output=True, text=True).stdout.strip()
+root.title(f"{title} ({selected_serial})" if title else selected_serial)
 
 first = None
 while first is None:
-    try:
-        first = grab_frame()
-    except Exception:
-        time.sleep(0.3)
+    try: first = grab()
+    except Exception: time.sleep(0.3)
 
-latest_img = first
-orig_w, orig_h = first.width, first.height
+latest_img, orig_w, orig_h = first, first.width, first.height
+if orig_h * scale > root.winfo_screenheight() - 150: scale = round((root.winfo_screenheight() - 150) / orig_h, 2)
+def csize(): return (int(orig_h * scale), int(orig_w * scale)) if rotation in (90, 270) else (int(orig_w * scale), int(orig_h * scale))
+w, h = csize()
+cv = tk.Canvas(root, width=w, height=h, highlightthickness=0); cv.pack()
 
-screen_h = root.winfo_screenheight()
-if orig_h * scale > screen_h - 150:
-    scale = round((screen_h - 150) / orig_h, 2)
+def upd_sz(): global w, h; w, h = csize(); cv.config(width=w, height=h)
+def ch_sc(d): global scale; scale = max(0.2, min(1.5, round(scale + d, 2))); upd_sz()
+def rot(): global rotation; rotation = (rotation + 90) % 360; upd_sz()
+def mxy(cx, cy):
+    px, py = cx / scale, cy / scale
+    return (int(orig_w - py), int(px)) if rotation == 90 else (int(orig_w - px), int(orig_h - py)) if rotation == 180 else (int(py), int(orig_h - px)) if rotation == 270 else (int(px), int(py))
 
-def get_canvas_size():
-    if rotation in (90, 270):
-        return int(orig_h * scale), int(orig_w * scale)
-    return int(orig_w * scale), int(orig_h * scale)
+b1 = tk.Frame(root); b1.pack(fill=tk.X)
+for t, k in [("◀ Back","4"),("● Home","3"),("▢ Recents","187"),("☰ Menu","82")]:
+    tk.Button(b1, text=t, command=lambda c=k: async_adb("shell","input","keyevent",c)).pack(side=tk.LEFT, expand=True, fill=tk.X)
 
-w, h = get_canvas_size()
-canvas = tk.Canvas(root, width=w, height=h, highlightthickness=0)
-canvas.pack()
-
-def update_canvas_size():
-    global w, h
-    w, h = get_canvas_size()
-    canvas.config(width=w, height=h)
-
-def change_scale(delta):
-    global scale
-    scale = max(0.2, min(1.5, round(scale + delta, 2)))
-    update_canvas_size()
-
-def rotate_screen():
-    global rotation
-    rotation = (rotation + 90) % 360
-    update_canvas_size()
-
-def map_coords(cx, cy):
-    px = cx / scale
-    py = cy / scale
-    if rotation == 90:
-        return int(orig_w - py), int(px)
-    elif rotation == 180:
-        return int(orig_w - px), int(orig_h - py)
-    elif rotation == 270:
-        return int(py), int(orig_h - px)
-    return int(px), int(py)
-
-bar1 = tk.Frame(root)
-bar1.pack(fill=tk.X)
-tk.Button(bar1, text="◀ Back", command=lambda: run_async("shell", "input", "keyevent", "4")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar1, text="● Home", command=lambda: run_async("shell", "input", "keyevent", "3")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar1, text="▢ Recents", command=lambda: run_async("shell", "input", "keyevent", "187")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar1, text="☰ Menu", command=lambda: run_async("shell", "input", "keyevent", "82")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-
-bar2 = tk.Frame(root)
-bar2.pack(fill=tk.X)
-tk.Button(bar2, text="↻ Rotate", command=rotate_screen).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar2, text="🔍 −", command=lambda: change_scale(-0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar2, text="🔍 +", command=lambda: change_scale(0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar2, text="⏻ Screen", command=lambda: run_async("shell", "input", "keyevent", "26")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar2, text="↻ Reboot", command=confirm_reboot).pack(side=tk.LEFT, expand=True, fill=tk.X)
+b2 = tk.Frame(root); b2.pack(fill=tk.X)
+tk.Button(b2, text="↻ Rotate", command=rot).pack(side=tk.LEFT, expand=True, fill=tk.X)
+tk.Button(b2, text="🔍 −", command=lambda: ch_sc(-0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
+tk.Button(b2, text="🔍 +", command=lambda: ch_sc(0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
+tk.Button(b2, text="⏻ Screen", command=lambda: async_adb("shell","input","keyevent","26")).pack(side=tk.LEFT, expand=True, fill=tk.X)
+tk.Button(b2, text="↻ Reboot", command=lambda: messagebox.askyesno("Reboot","Reboot device?",parent=root) and async_adb("reboot")).pack(side=tk.LEFT, expand=True, fill=tk.X)
 
 root.deiconify()
-
-start_pos = [0, 0]
-press_time = 0.0
-
-def on_press(e):
-    global press_time
-    press_time = time.time()
-    start_pos[0], start_pos[1] = map_coords(e.x, e.y)
-
-def on_release(e):
-    x2, y2 = map_coords(e.x, e.y)
-    x1, y1 = start_pos
-    hold_ms = int((time.time() - press_time) * 1000)
-
+sp, pt = list((0, 0)), list((0.0,))
+def on_p(e): pt[0] = time.time(); sp[0], sp[1] = mxy(e.x, e.y)
+def on_r(e):
+    x2, y2 = mxy(e.x, e.y); x1, y1 = sp; ms = int((time.time() - pt[0]) * 1000)
     if abs(x2 - x1) < 10 and abs(y2 - y1) < 10:
-        if hold_ms < 250:
-            run_async("shell", "input", "tap", str(x2), str(y2))
-        else:
-            run_async("shell", "input", "swipe", str(x1), str(y1), str(x1), str(y1), str(hold_ms))
-    else:
-        swipe_ms = max(200, hold_ms)
-        run_async("shell", "input", "swipe", str(x1), str(y1), str(x2), str(y2), str(swipe_ms))
+        async_adb("shell","input","tap",str(x2),str(y2)) if ms < 250 else async_adb("shell","input","swipe",str(x1),str(y1),str(x1),str(y1),str(ms))
+    else: async_adb("shell","input","swipe",str(x1),str(y1),str(x2),str(y2),str(max(200, ms)))
 
-def on_key(e):
-    if e.keysym == "BackSpace":
-        run_async("shell", "input", "keyevent", "67")
-    elif e.keysym == "Return":
-        run_async("shell", "input", "keyevent", "66")
-    elif e.keysym == "Escape":
-        run_async("shell", "input", "keyevent", "4")
-    elif e.char and e.char.isprintable():
-        run_async("shell", "input", "text", e.char.replace(" ", "%s"))
+def on_k(e):
+    if e.keysym == "BackSpace": async_adb("shell","input","keyevent","67")
+    elif e.keysym == "Return": async_adb("shell","input","keyevent","66")
+    elif e.keysym == "Escape": async_adb("shell","input","keyevent","4")
+    elif e.char and e.char.isprintable(): async_adb("shell","input","text",e.char.replace(" ","%s"))
 
-canvas.bind("<ButtonPress-1>", on_press)
-canvas.bind("<ButtonRelease-1>", on_release)
-canvas.bind("<Button-3>", lambda e: run_async("shell", "input", "keyevent", "4"))
-canvas.bind("<Button-2>", lambda e: run_async("shell", "input", "keyevent", "3"))
-root.bind("<Key>", on_key)
+cv.bind("<ButtonPress-1>", on_p); cv.bind("<ButtonRelease-1>", on_r)
+cv.bind("<Button-3>", lambda e: async_adb("shell","input","keyevent","4"))
+cv.bind("<Button-2>", lambda e: async_adb("shell","input","keyevent","3"))
+root.bind("<Key>", on_k)
 
-def update_ui():
+def ui():
     global latest_img
-    img_to_draw = None
+    im = None
     with lock:
-        if latest_img is not None:
-            img_to_draw = latest_img
-            latest_img = None
-    if img_to_draw is not None:
-        if rotation != 0:
-            img_to_draw = img_to_draw.rotate(rotation, expand=True)
-        frame = img_to_draw.resize((w, h), Image.Resampling.NEAREST)
-        tk_img = ImageTk.PhotoImage(frame)
-        canvas.delete("all")
-        canvas.create_image(0, 0, anchor=tk.NW, image=tk_img)
-        canvas.image = tk_img
-    root.after(20, update_ui)
+        if latest_img is not None: im, latest_img = latest_img, None
+    if im is not None:
+        if rotation: im = im.rotate(rotation, expand=True)
+        tk_im = ImageTk.PhotoImage(im.resize((w, h), Image.Resampling.NEAREST))
+        cv.delete("all"); cv.create_image(0, 0, anchor=tk.NW, image=tk_im); cv.image = tk_im
+    root.after(15, ui)
 
-update_ui()
-threading.Thread(target=capture_loop, daemon=True).start()
-root.mainloop()
+ui(); threading.Thread(target=loop, args=(orig_w, orig_h), daemon=True).start(); root.mainloop()
