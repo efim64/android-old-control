@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt pyinstaller
       - name: Build EXE
-        run: pyinstaller --onefile --windowed --name android-old-control-windows control.py
+        run: pyinstaller --onefile --windowed --hidden-import=PIL._tkinter_finder --name android-old-control-windows control.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -38,7 +38,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt pyinstaller
       - name: Build binary
-        run: pyinstaller --onefile --windowed --name android-old-control-linux control.py
+        run: pyinstaller --onefile --windowed --hidden-import=PIL._tkinter_finder --name android-old-control-linux control.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -57,7 +57,7 @@ jobs:
           brew install python-tk@3.12
           pip install -r requirements.txt pyinstaller
       - name: Build macOS binary
-        run: pyinstaller --onefile --windowed --name android-old-control-macos control.py
+        run: pyinstaller --onefile --windowed --hidden-import=PIL._tkinter_finder --name android-old-control-macos control.py
       - name: Zip macOS app
         run: cd dist && zip -r android-old-control-macos.zip android-old-control-macos.app
       - name: Upload artifact
