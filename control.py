@@ -120,11 +120,14 @@ def get_device_name():
     return selected_serial or "Android Device"
 
 def decode_raw(data):
-    if len(data) < 16:
+    if len(data) < 20:
         raise ValueError("short data")
     w, h, fmt = struct.unpack("<III", data[:12])
     if w <= 0 or h <= 0 or w > 4000 or h > 4000:
         raise ValueError("bad header")
+    if len(data) >= 16 + w * h * 4:
+        payload = data[16:]
+        return Image.frombytes("RGBA", (w, h), payload[:w * h * 4])
     payload = data[12:]
     if fmt == 4 or len(payload) == w * h * 2:
         return Image.frombytes("RGB", (w, h), payload, "raw", "BGR;16")
