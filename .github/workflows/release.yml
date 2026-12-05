@@ -17,11 +17,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt pyinstaller
+        run: pip install -r requirements.txt pyinstaller
       - name: Build EXE
-        run: |
-          pyinstaller --onefile --windowed --name android-old-control-windows control.py
+        run: pyinstaller --onefile --windowed --name android-old-control-windows control.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -36,23 +34,40 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install system packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-tk
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
       - name: Install Python dependencies
-        run: |
-          pip install -r requirements.txt pyinstaller
+        run: pip install -r requirements.txt pyinstaller
       - name: Build binary
-        run: |
-          pyinstaller --onefile --windowed --name android-old-control-linux control.py
+        run: pyinstaller --onefile --windowed --name android-old-control-linux control.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-bin
           path: dist/android-old-control-linux
 
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          brew install python-tk@3.12
+          pip install -r requirements.txt pyinstaller
+      - name: Build macOS binary
+        run: pyinstaller --onefile --windowed --name android-old-control-macos control.py
+      - name: Zip macOS app
+        run: cd dist && zip -r android-old-control-macos.zip android-old-control-macos.app
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-bin
+          path: dist/android-old-control-macos.zip
+
   release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -64,4 +79,5 @@ jobs:
           files: |
             artifacts/windows-bin/android-old-control-windows.exe
             artifacts/linux-bin/android-old-control-linux
+            artifacts/macos-bin/android-old-control-macos.zip
           generate_release_notes: true
