@@ -1,4 +1,6 @@
+import os
 import time
+import tempfile
 import struct
 import threading
 import subprocess
@@ -49,8 +51,8 @@ def grab_frame():
             use_file_fallback = True
 
     adb("shell", "screencap", "/sdcard/s.raw")
-    adb("pull", "/sdcard/s.raw", "/tmp/s.raw")
-    with open("/tmp/s.raw", "rb") as f:
+    adb("pull", "/sdcard/s.raw", os.path.join(tempfile.gettempdir(), "s.raw"))
+    with open(os.path.join(tempfile.gettempdir(), "s.raw"), "rb") as f:
         return decode_raw(f.read())
 
 def capture_loop():
