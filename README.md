@@ -2,8 +2,17 @@
 
 A lightweight Python utility to mirror and control legacy Android devices (Android 4.0–4.4 KitKat) over USB via ADB—designed for devices where `scrcpy` (which requires Android 5.0+) cannot run.
 
+## Quick Start (Prebuilt Binaries)
+You don't need to install Python if you use a prebuilt release:
+1. Make sure **ADB** (`Android SDK Platform Tools`) is installed and added to your `PATH`.
+2. Download the latest release for **Windows** (`.exe`), **Linux**, or **macOS** (`.zip`) from the [Releases](https://github.com "Android Old Control Releases") page.
+3. Connect your Android device with **USB Debugging** enabled and run the executable.
+
+---
+
 ## Features
 - **Direct USB Screen Mirroring:** Captures frames directly into PC RAM without writing temporary files to device storage.
+- **Multi-Device Selector & Waiting Screen:** Automatically connects if one device is attached, lets you pick from a list if multiple devices are connected, or waits for a USB connection.
 - **Full Mouse & Keyboard Control:**
   - Left Click — Tap (`tap`).
   - Left Click & Hold (≥ 0.25s) — Long press (`long press`).
@@ -18,21 +27,19 @@ A lightweight Python utility to mirror and control legacy Android devices (Andro
   - Screen toggle and device reboot button (`Reboot`).
   - Automatically displays the connected device model in the window title.
 
-## Requirements
+---
+
+## Running from Source
+
+### Requirements
 - **OS:** Windows, Linux, or macOS.
 - **Python 3.8+** with `Pillow` and `tkinter`.
 - **ADB** (`Android SDK Platform Tools`) installed and available in `PATH`.
-- **Device:** Android 4.0+ with **USB Debugging** enabled in Developer Options.
-
----
-
-## Installation & Usage
 
 ### Windows
-1. Install **Python 3** from [python.org](https://python.org "Download Python") (make sure to check **"Add Python to PATH"** during installation).
-2. Download **Android SDK Platform Tools** from [https://android.com](https://android.com "Android SDK Platform Tools"), extract the ZIP, and add the folder to your system `PATH` (or simply copy `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll` directly into the `android-old-control` folder).
-3. Install the required USB drivers for your phone (e.g., Google USB Driver, Universal ADB Driver, or Spreadtrum/MTK drivers).
-4. Open Command Prompt (`cmd`) or PowerShell, clone the repo, install `Pillow`, and run:
+1. Install **Python 3** from [python.org](https://python.org "Download Python") (check **"Add Python to PATH"**).
+2. Download **Android SDK Platform Tools** from [https://android.com](https://android.com "Android SDK Platform Tools") and add the folder to `PATH` (or place `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll` next to `control.py`).
+3. Install USB drivers for your device, then run:
    ```cmd
    git clone https://github.com
    cd android-old-control
@@ -41,41 +48,29 @@ A lightweight Python utility to mirror and control legacy Android devices (Andro
    ```
 
 ### Linux (Arch Linux)
-1. Install dependencies:
-   ```bash
-   sudo pacman -S android-tools python-pillow tk
-   ```
-2. Clone the repository and run:
-   ```bash
-   git clone https://github.com
-   cd android-old-control
-   python control.py
-   ```
+```bash
+sudo pacman -S android-tools python-pillow tk
+git clone https://github.com
+cd android-old-control
+python control.py
+```
 
 ### Linux (Ubuntu / Debian)
-1. Install dependencies:
-   ```bash
-   sudo apt update && sudo apt install adb python3-pil python3-pil.imagetk python3-tk
-   ```
-2. Clone the repository and run:
-   ```bash
-   git clone https://github.com
-   cd android-old-control
-   python3 control.py
-   ```
+```bash
+sudo apt update && sudo apt install adb python3-pil python3-pil.imagetk python3-tk
+git clone https://github.com
+cd android-old-control
+python3 control.py
+```
 
 ### macOS
-1. Install ADB and Python Tk support via [Homebrew](https://brew.sh "Homebrew"):
-   ```bash
-   brew install android-platform-tools python-tk
-   ```
-2. Clone the repository and run:
-   ```bash
-   git clone https://github.com
-   cd android-old-control
-   pip3 install -r requirements.txt
-   python3 control.py
-   ```
+```bash
+brew install android-platform-tools python-tk
+git clone https://github.com
+cd android-old-control
+pip3 install -r requirements.txt
+python3 control.py
+```
 
 ---
 
