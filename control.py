@@ -1,11 +1,11 @@
 import os
 import time
 import struct
-from io import BytesIO
 import tempfile
 import threading
 import subprocess
 import tkinter as tk
+from io import BytesIO
 from tkinter import messagebox
 from PIL import Image, ImageTk
 
@@ -13,7 +13,7 @@ scale = 0.65
 rotation = 0
 latest_img = None
 lock = threading.Lock()
-capture_mode = None  # "png_exec", "raw_shell", or "raw_file"
+capture_mode = None
 selected_serial = None
 
 STARTUPINFO = None
@@ -110,6 +110,7 @@ def select_device_dialog(root):
     win.protocol("WM_DELETE_WINDOW", win.destroy)
     root.wait_window(win)
     return chosen[0]
+
 def get_device_name():
     try:
         res = run_cmd(["adb", "-s", selected_serial, "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=2)
@@ -133,14 +134,13 @@ def decode_raw(data):
     if fmt == 4 or len(payload) == w * h * 2:
         return Image.frombytes("RGB", (w, h), payload, "raw", "BGR;16")
     return Image.frombytes("RGBA", (w, h), payload[:w * h * 4])
-
 def grab_frame():
     global capture_mode
     base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
 
     if capture_mode in (None, "png_exec"):
         try:
-            res = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=3)
+            res = run_cmd([*base, "exec-out", "screencap", "-p"], capture_output=True, timeout=8)
             idx = res.stdout.find(b"\x89PNG")
             if res.returncode == 0 and idx != -1:
                 img = Image.open(BytesIO(res.stdout[idx:]))
@@ -150,24 +150,28 @@ def grab_frame():
         except Exception:
             pass
         if capture_mode == "png_exec":
-            raise RuntimeError("png_exec failed")
+            capture_mode = None
 
     if capture_mode in (None, "raw_shell"):
         try:
-            res = run_cmd([*base, "shell", "screencap"], capture_output=True, timeout=3)
+            res = run_cmd([*base, "shell", "screencap"], capture_output=True, timeout=5)
             raw = res.stdout.replace(b"\r\n", b"\n")
             img = decode_raw(raw)
             capture_mode = "raw_shell"
             return img
         except Exception:
             pass
+        if capture_mode == "raw_shell":
+            capture_mode = None
 
     capture_mode = "raw_file"
     tmp_path = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'dev'}.raw")
     adb("shell", "screencap", "/sdcard/s.raw")
     adb("pull", "/sdcard/s.raw", tmp_path)
     with open(tmp_path, "rb") as f:
-        return decode_raw(f.read())
+        img = decode_raw(f.read())
+        img.load()
+        return img
 
 def capture_loop():
     global latest_img
@@ -176,7 +180,8 @@ def capture_loop():
             img = grab_frame()
             with lock:
                 latest_img = img
-        except Exception:
+        except Exception as e:
+            print("Frame error:", e)
             time.sleep(0.3)
 
 def run_async(*args):
@@ -203,7 +208,12 @@ while first is None:
     except Exception:
         time.sleep(0.3)
 
+latest_img = first
 orig_w, orig_h = first.width, first.height
+
+screen_h = root.winfo_screenheight()
+if orig_h * scale > screen_h - 150:
+    scale = round((screen_h - 150) / orig_h, 2)
 
 def get_canvas_size():
     if rotation in (90, 270):
@@ -221,7 +231,7 @@ def update_canvas_size():
 
 def change_scale(delta):
     global scale
-    scale = max(0.35, min(1.5, round(scale + delta, 2)))
+    scale = max(0.2, min(1.5, round(scale + delta, 2)))
     update_canvas_size()
 
 def rotate_screen():
@@ -256,7 +266,6 @@ tk.Button(bar2, text="⏻ Screen", command=lambda: run_async("shell", "input", "
 tk.Button(bar2, text="↻ Reboot", command=confirm_reboot).pack(side=tk.LEFT, expand=True, fill=tk.X)
 
 root.deiconify()
-threading.Thread(target=capture_loop, daemon=True).start()
 
 start_pos = [0, 0]
 press_time = 0.0
@@ -308,9 +317,11 @@ def update_ui():
             img_to_draw = img_to_draw.rotate(rotation, expand=True)
         frame = img_to_draw.resize((w, h), Image.Resampling.NEAREST)
         tk_img = ImageTk.PhotoImage(frame)
+        canvas.delete("all")
         canvas.create_image(0, 0, anchor=tk.NW, image=tk_img)
         canvas.image = tk_img
     root.after(20, update_ui)
 
 update_ui()
+threading.Thread(target=capture_loop, daemon=True).start()
 root.mainloop()
