@@ -1,6 +1,6 @@
-# Android Old Control (ADB Screen & Input for Android 4.0 – 15+)
+# Android Old Control (ADB Screen & Input for Android 4.0 – 16+)
 
-A lightweight Python utility to mirror and control Android devices (from legacy Android 4.0–4.4 KitKat up to modern Android 15+) over USB via ADB. Especially useful for legacy devices where `scrcpy` (which requires Android 5.0+) cannot run.
+A lightweight Python utility to mirror and control Android devices (from legacy Android 4.0–4.4 KitKat up to modern Android 16+) over USB via ADB. Especially useful for legacy devices where `scrcpy` (which requires Android 5.0+) cannot run.
 
 ## Quick Start (Prebuilt Binaries)
 You don't need to install Python if you use a prebuilt release:
