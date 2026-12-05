@@ -19,24 +19,65 @@ A lightweight Python utility to mirror and control legacy Android devices (Andro
   - Automatically displays the connected device model in the window title.
 
 ## Requirements
-- **OS:** Linux (tested on Arch Linux), Windows, or macOS.
+- **OS:** Windows, Linux, or macOS.
 - **Python 3.8+** with `Pillow` and `tkinter`.
-- **ADB** (`android-tools`) installed and available in `PATH`.
+- **ADB** (`Android SDK Platform Tools`) installed and available in `PATH`.
 - **Device:** Android 4.0+ with **USB Debugging** enabled in Developer Options.
 
-## Installation & Usage (Arch Linux)
+---
 
+## Installation & Usage
+
+### Windows
+1. Install **Python 3** from [python.org](https://python.org "Download Python") (make sure to check **"Add Python to PATH"** during installation).
+2. Download **Android SDK Platform Tools** from [https://android.com](https://android.com "Android SDK Platform Tools"), extract the ZIP, and add the folder to your system `PATH` (or simply copy `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll` directly into the `android-old-control` folder).
+3. Install the required USB drivers for your phone (e.g., Google USB Driver, Universal ADB Driver, or Spreadtrum/MTK drivers).
+4. Open Command Prompt (`cmd`) or PowerShell, clone the repo, install `Pillow`, and run:
+   ```cmd
+   git clone https://github.com
+   cd android-old-control
+   pip install -r requirements.txt
+   python control.py
+   ```
+
+### Linux (Arch Linux)
 1. Install dependencies:
    ```bash
    sudo pacman -S android-tools python-pillow tk
    ```
-
 2. Clone the repository and run:
    ```bash
    git clone https://github.com
    cd android-old-control
    python control.py
    ```
+
+### Linux (Ubuntu / Debian)
+1. Install dependencies:
+   ```bash
+   sudo apt update && sudo apt install adb python3-pil python3-pil.imagetk python3-tk
+   ```
+2. Clone the repository and run:
+   ```bash
+   git clone https://github.com
+   cd android-old-control
+   python3 control.py
+   ```
+
+### macOS
+1. Install ADB and Python Tk support via [Homebrew](https://brew.sh "Homebrew"):
+   ```bash
+   brew install android-platform-tools python-tk
+   ```
+2. Clone the repository and run:
+   ```bash
+   git clone https://github.com
+   cd android-old-control
+   pip3 install -r requirements.txt
+   python3 control.py
+   ```
+
+---
 
 ## Troubleshooting (Linux)
 
