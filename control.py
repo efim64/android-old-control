@@ -15,14 +15,14 @@ def adb(*a): run_cmd(["adb", *(["-s", selected_serial] if selected_serial else [
 def get_devices():
     try:
         out = run_cmd(["adb", "devices"], capture_output=True, text=True, timeout=3).stdout
-        res = []
+        res = list()
         for l in out.splitlines()[1:]:
             p = l.split()
             if len(p) >= 2 and p[1] == "device":
                 m = run_cmd(["adb", "-s", p[0], "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=2).stdout.strip()
                 res.append((p[0], m or "Android"))
         return res
-    except Exception: return []
+    except Exception: return list()
 
 def pick_device(root):
     global selected_serial
@@ -96,21 +96,27 @@ def try_h264_stream(ow, oh):
     if sh > 1280:
         sw = int((ow * (1280 / oh)) // 2) * 2
         sh = 1280
-    adb_p = popen_cmd([*base, "exec-out", "screenrecord", "--bit-rate=2000000", "--size", f"{sw}x{sh}", "--output-format=h264", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    ff_p = popen_cmd(["ffmpeg", "-fflags", "nobuffer", "-flags", "low_delay", "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{sw}x{sh}", "pipe:1"], stdin=adb_p.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     frame_sz = sw * sh * 3
-    first_raw = ff_p.stdout.read(frame_sz)
-    if len(first_raw) != frame_sz:
-        adb_p.terminate(); ff_p.terminate(); return False
     global latest_img
-    with lock: latest_img = Image.frombytes("RGB", (sw, sh), first_raw)
     while True:
-        buf = ff_p.stdout.read(frame_sz)
-        if len(buf) != frame_sz: break
-        im = Image.frombytes("RGB", (sw, sh), buf)
-        with lock: latest_img = im
-    adb_p.terminate(); ff_p.terminate()
-    return True
+        adb_p, ff_p = None, None
+        try:
+            adb_p = popen_cmd([*base, "exec-out", "screenrecord", "--bit-rate=2000000", "--size", f"{sw}x{sh}", "--output-format=h264", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            ff_p = popen_cmd(["ffmpeg", "-fflags", "nobuffer", "-flags", "low_delay", "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{sw}x{sh}", "pipe:1"], stdin=adb_p.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            first_raw = ff_p.stdout.read(frame_sz)
+            if len(first_raw) != frame_sz: return False
+            with lock: latest_img = Image.frombytes("RGB", (sw, sh), first_raw)
+            while True:
+                buf = ff_p.stdout.read(frame_sz)
+                if len(buf) != frame_sz: break
+                im = Image.frombytes("RGB", (sw, sh), buf)
+                with lock: latest_img = im
+        except Exception: return False
+        finally:
+            for p in (ff_p, adb_p):
+                if p:
+                    try: p.terminate()
+                    except Exception: pass
 
 def loop(ow, oh):
     global latest_img
