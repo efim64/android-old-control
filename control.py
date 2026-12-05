@@ -1,9 +1,7 @@
 import os
-import os
 import time
-import tempfile
-import tempfile
 import struct
+import tempfile
 import threading
 import subprocess
 import tkinter as tk
@@ -52,9 +50,10 @@ def grab_frame():
         except Exception:
             use_file_fallback = True
 
+    tmp_path = os.path.join(tempfile.gettempdir(), "s.raw")
     adb("shell", "screencap", "/sdcard/s.raw")
-    adb("pull", "/sdcard/s.raw", os.path.join(tempfile.gettempdir(), "s.raw"))
-    with open(os.path.join(tempfile.gettempdir(), "s.raw"), "rb") as f:
+    adb("pull", "/sdcard/s.raw", tmp_path)
+    with open(tmp_path, "rb") as f:
         return decode_raw(f.read())
 
 def capture_loop():
@@ -73,25 +72,9 @@ def run_async(*args):
 root = tk.Tk()
 root.title("Connecting...")
 
-def open_power_menu():
-    win = tk.Toplevel(root)
-    win.title("Power")
-    win.geometry("220x130")
-    win.resizable(False, False)
-
-    def do_shutdown():
-        if messagebox.askyesno("Shutdown", "Power off the device?", parent=win):
-            run_async("shell", "setprop sys.powerctl shutdown; svc power shutdown; reboot -p")
-            win.destroy()
-
-    def do_reboot():
-        if messagebox.askyesno("Reboot", "Reboot the device?", parent=win):
-            run_async("reboot")
-            win.destroy()
-
-    tk.Button(win, text="⏻ Power Off", bg="#d9534f", fg="white", command=do_shutdown).pack(fill=tk.X, padx=10, pady=6)
-    tk.Button(win, text="↻ Reboot", command=do_reboot).pack(fill=tk.X, padx=10, pady=4)
-    tk.Button(win, text="Cancel", command=win.destroy).pack(fill=tk.X, padx=10, pady=4)
+def confirm_reboot():
+    if messagebox.askyesno("Reboot", "Reboot the device?", parent=root):
+        run_async("reboot")
 
 first = None
 while first is None:
@@ -151,7 +134,7 @@ tk.Button(bar2, text="↻ Rotate", command=rotate_screen).pack(side=tk.LEFT, exp
 tk.Button(bar2, text="🔍 −", command=lambda: change_scale(-0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
 tk.Button(bar2, text="🔍 +", command=lambda: change_scale(0.1)).pack(side=tk.LEFT, expand=True, fill=tk.X)
 tk.Button(bar2, text="⏻ Screen", command=lambda: run_async("shell", "input", "keyevent", "26")).pack(side=tk.LEFT, expand=True, fill=tk.X)
-tk.Button(bar2, text="⏻ Power", command=open_power_menu).pack(side=tk.LEFT, expand=True, fill=tk.X)
+tk.Button(bar2, text="↻ Reboot", command=confirm_reboot).pack(side=tk.LEFT, expand=True, fill=tk.X)
 
 threading.Thread(target=capture_loop, daemon=True).start()
 

@@ -15,7 +15,7 @@ A lightweight Python utility to mirror and control legacy Android devices (Andro
   - `Back`, `Home`, `Recents` (app switcher), and `Menu` buttons.
   - Live screen rotation (`0° / 90° / 180° / 270°`) with automatic touch coordinate remapping.
   - Dynamic window scaling (`−` / `+`).
-  - Screen toggle and device power menu (`Reboot` / `Power Off`).
+  - Screen toggle and device reboot button (`Reboot`).
   - Automatically displays the connected device model in the window title.
 
 ## Requirements
