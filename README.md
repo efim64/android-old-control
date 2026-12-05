@@ -1,6 +1,6 @@
-# Android Old Control (ADB Screen & Input for Android 4.x)
+# Android Old Control (ADB Screen & Input for Android 4.0 – 15+)
 
-A lightweight Python utility to mirror and control legacy Android devices (Android 4.0–4.4 KitKat) over USB via ADB—designed for devices where `scrcpy` (which requires Android 5.0+) cannot run.
+A lightweight Python utility to mirror and control Android devices (from legacy Android 4.0–4.4 KitKat up to modern Android 15+) over USB via ADB. Especially useful for legacy devices where `scrcpy` (which requires Android 5.0+) cannot run.
 
 ## Quick Start (Prebuilt Binaries)
 You don't need to install Python if you use a prebuilt release:
@@ -11,6 +11,7 @@ You don't need to install Python if you use a prebuilt release:
 ---
 
 ## Features
+- **Universal Android Support (4.0 – 15+):** Automatically detects both legacy 12-byte (`Android 4.x`) and modern 16-byte (`Android 8+`) raw `screencap` headers.
 - **Direct USB Screen Mirroring:** Captures frames directly into PC RAM without writing temporary files to device storage.
 - **Multi-Device Selector & Waiting Screen:** Automatically connects if one device is attached, lets you pick from a list if multiple devices are connected, or waits for a USB connection.
 - **Full Mouse & Keyboard Control:**
@@ -25,7 +26,7 @@ You don't need to install Python if you use a prebuilt release:
   - Live screen rotation (`0° / 90° / 180° / 270°`) with automatic touch coordinate remapping.
   - Dynamic window scaling (`−` / `+`).
   - Screen toggle and device reboot button (`Reboot`).
-  - Automatically displays the connected device model in the window title.
+  - Automatically displays the connected device model and serial in the window title.
 
 ---
 
@@ -74,9 +75,9 @@ python3 control.py
 
 ---
 
-## Troubleshooting (Linux)
+## Troubleshooting
 
-### Device shows up as MTP storage, but is missing in `adb devices`
+### Linux: Device shows up as MTP storage, but is missing in `adb devices`
 1. Switch the USB mode in the phone's notification shade to **Camera (PTP)** and unmount/close the device in your file manager.
 2. Add a `udev` rule for your device's vendor ID (e.g. `1782` for Spreadtrum):
    ```bash
@@ -85,7 +86,10 @@ python3 control.py
    adb kill-server && adb devices
    ```
 
-## Known Android 4.4 Limitations
-- **Low Frame Rate (5–10 FPS):** Limited by the built-in `screencap` binary and USB 2.0 bandwidth.
-- **No USB Audio Forwarding:** Android 4.4 lacks ADB audio capture (use Bluetooth or an AUX cable instead).
+### realme / OPPO / OnePlus / Xiaomi: Screen is visible, but mouse clicks don't work
+Enable **Disable permission monitoring** (or **USB debugging (Security settings)** on Xiaomi) at the bottom of **Developer Options** on your phone.
+
+## Known Limitations
+- **Low Frame Rate (5–10 FPS):** Limited by the built-in `screencap` binary and USB bandwidth (for Android 5.0+, `scrcpy` is recommended if you need 60+ FPS).
+- **No USB Audio Forwarding:** `screencap`-based mirroring does not capture audio (use Bluetooth or an AUX cable instead).
 - **Shutdown without Root:** Unrooted Android 4.4 firmware allows `adb reboot`, while full `shutdown` requires root privileges.
