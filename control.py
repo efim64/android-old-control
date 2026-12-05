@@ -137,6 +137,14 @@ def grab_frame():
     global use_file_fallback
     base = ["adb", "-s", selected_serial] if selected_serial else ["adb"]
     if not use_file_fallback:
+        # 1. Clean binary stream via exec-out (Android 5.0 - 15+)
+        try:
+            res = run_cmd([*base, "exec-out", "screencap"], capture_output=True)
+            if res.returncode == 0 and len(res.stdout) > 20:
+                return decode_raw(res.stdout)
+        except Exception:
+            pass
+        # 2. Legacy shell stream with CRLF fix (Android 4.x)
         try:
             res = run_cmd([*base, "shell", "screencap"], capture_output=True)
             raw = res.stdout.replace(b"\r\n", b"\n")
@@ -145,8 +153,8 @@ def grab_frame():
             use_file_fallback = True
 
     tmp_path = os.path.join(tempfile.gettempdir(), f"s_{selected_serial or 'dev'}.raw")
-    adb("shell", "screencap", "/sdcard/s.raw")
-    adb("pull", "/sdcard/s.raw", tmp_path)
+    adb("shell", "screencap", "/data/local/tmp/s.raw")
+    adb("pull", "/data/local/tmp/s.raw", tmp_path)
     with open(tmp_path, "rb") as f:
         return decode_raw(f.read())
 
