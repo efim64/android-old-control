@@ -11,7 +11,7 @@ You don't need to install Python if you use a prebuilt release:
 ---
 
 ## Features
-- **Universal Android Support (4.0 – 15+):** Automatically detects both legacy 12-byte (`Android 4.x`) and modern 16-byte (`Android 8+`) raw `screencap` headers.
+- **Universal Android Support (4.0 – 16+):** Uses a direct PNG stream via `adb exec-out screencap -p` on modern Android (5.0 – 16+) for full compatibility with 10-bit/HDR displays, and falls back to a fast raw framebuffer stream with CRLF correction on legacy Android 4.x.
 - **Direct USB Screen Mirroring:** Captures frames directly into PC RAM without writing temporary files to device storage.
 - **Multi-Device Selector & Waiting Screen:** Automatically connects if one device is attached, lets you pick from a list if multiple devices are connected, or waits for a USB connection.
 - **Full Mouse & Keyboard Control:**
