@@ -54,7 +54,6 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: |
-          brew install python-tk@3.12
           pip install -r requirements.txt pyinstaller
       - name: Build macOS Apple Silicon app
         run: |
@@ -76,7 +75,6 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: |
-          brew install python-tk@3.12
           pip install -r requirements.txt pyinstaller
       - name: Build macOS Intel app
         run: |
