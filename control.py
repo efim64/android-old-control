@@ -171,6 +171,8 @@ tk.Button(b2, text="🔍 +", command=lambda: ch_sc(0.1)).pack(side=tk.LEFT, expa
 tk.Button(b2, text="⏻ Screen", command=lambda: async_adb("shell","input","keyevent","26")).pack(side=tk.LEFT, expand=True, fill=tk.X)
 tk.Button(b2, text="↻ Reboot", command=lambda: messagebox.askyesno("Reboot","Reboot device?",parent=root) and async_adb("reboot")).pack(side=tk.LEFT, expand=True, fill=tk.X)
 
+root.update_idletasks()
+root.minsize(max(w, b2.winfo_reqwidth() + 10), 200)
 root.deiconify()
 sp, pt = list((0, 0)), list((0.0,))
 def on_p(e): pt[0] = time.time(); sp[0], sp[1] = mxy(e.x, e.y)
